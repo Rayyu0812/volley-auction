@@ -256,8 +256,7 @@ function derive(d){
       if(raw!==undefined&&raw!==null&&raw!==''&&isFinite(Number(raw)))vals.push(Number(raw));});
     if(vals.length){
       let use=vals.slice();
-      if(use.length>=5){use.sort((a,b)=>a-b);use=use.slice(2,-2)}
-      else if(use.length>=3){use.sort((a,b)=>a-b);use=use.slice(1,-1)}
+      if(use.length>=3){use.sort((a,b)=>a-b);use=use.slice(1,-1)}
       pricingAvg[id]={avg:Math.round(use.reduce((a,v)=>a+v,0)/use.length*10)/10,n:vals.length};
     }});
   let order=null;
@@ -426,9 +425,6 @@ function pricingFormHtml(D){
     <button class="primary" data-act="submitPricing" style="width:100%;margin-top:10px">${Object.keys(mine).length?'更新我的定价':'提交定价'}</button>`;
 }
 function pricingResultsHtml(D){
-  if(!D.cfg.pricingPublic&&S.role!=='host'){
-    return `<div class="muted">🔒 身价榜尚未公开 · 已收到 ${D.pricingSubs.length} 份定价，主持人公开后大家可见</div>`;
-  }
   const rows=D.teams.map(t=>{const bp=bundlePlayerOf(D,t);
     const ca=D.pricingAvg[t.id],ba=bp?D.pricingAvg[bp.id]:null;
     if(!ca&&!ba)return null;
@@ -436,36 +432,17 @@ function pricingResultsHtml(D){
     return {t,bp,ca,ba,total}}).filter(Boolean).sort((a,b)=>b.total-a.total)
     .map(x=>`<div class="prow2"><div class="grow"><b>${esc(x.t.captain||x.t.name)}</b> <span class="muted" style="font-size:12px">${esc(x.t.name)} · 队长 ${x.ca?x.ca.avg+'亿':'—'}${x.bp?' · 打包 '+esc(x.bp.name)+' '+(x.ba?x.ba.avg+'亿':'—'):''}</span></div>
       <b style="color:var(--accent2);font-size:18px">合计 ${x.total}亿</b></div>`).join('');
-  return `<div class="muted" style="margin-bottom:8px">共 ${D.pricingSubs.length} 份定价 · 每一项去掉最高的 2 个、最低的 2 个后取平均（满 5 份起生效；3–4 份时各去掉 1 个）</div>
+  return `<div class="muted" style="margin-bottom:8px">共 ${D.pricingSubs.length} 份定价 · 每一项去掉一个最高、一个最低后取平均（满 3 份起生效）</div>
     ${rows||'<div class="muted">还没有人定价</div>'}`;
 }
 function pricingPanelHtml(D){
-  const hostCtl=S.role==='host'?`<div class="card"><h2>🎙 主持人控制 · 身价榜公开</h2>
-    <div class="row"><button data-act="pubPricing" class="${D.cfg.pricingPublic?'':'primary'}">${D.cfg.pricingPublic?'🙈 收起身价榜':'📢 公开身价榜'}</button></div>
-    <div class="muted" style="font-size:12px;margin-top:6px">身价榜现在${D.cfg.pricingPublic?'已公开，所有人可见':'未公开，只有主持人能看到'}</div></div>`:'';
-  return hostCtl+`<div class="card"><h2>💰 身价委员会 · 匿名定价</h2>${pricingFormHtml(D)}</div>
+  return `<div class="card"><h2>💰 身价委员会 · 匿名定价</h2>${pricingFormHtml(D)}</div>
     <div class="card"><h2>📊 委员会身价榜</h2>${pricingResultsHtml(D)}</div>`;
-}
-const COMMITTEE_KEY='vbauction:committee:';
-function committeeUnlocked(){
-  const pin=((S.data||{}).config||{}).committeePin;
-  if(!pin)return true;
-  try{return sessionStorage.getItem(COMMITTEE_KEY+S.room)==='1'}catch(e){return false}
 }
 function renderPricing(){
   const D=derive(S.data);
-  if(!committeeUnlocked()){
-    app.innerHTML=`<div class="wrap stack">
-    <div style="text-align:center"><div class="logo">💰</div><h1>身价委员会</h1><div class="muted">房间「${esc(S.room)}」</div></div>
-    <div class="card stack"><h2>🔒 需要委员会密码</h2>
-      <div class="muted" style="font-size:13px">输入主持人发给你的委员会密码</div>
-      <div><label>委员会密码</label><input id="comPin" autocomplete="off"></div>
-      <button class="primary" data-act="enterCommittee" style="width:100%">进入</button></div>
-    <button data-act="toRole" style="width:100%">返回</button></div>`;
-    return;
-  }
   app.innerHTML=`<div class="wrap stack">
-    <div style="text-align:center"><div class="logo">💰</div><h1>身价委员会</h1><div class="muted">房间「${esc(S.room)}」· 匿名定价，队长与打包分开算，去掉最高、最低各 2 个取平均</div></div>
+    <div style="text-align:center"><div class="logo">💰</div><h1>身价委员会</h1><div class="muted">房间「${esc(S.room)}」· 匿名定价，队长与打包分开算，去最高/最低取平均</div></div>
     <div class="card"><h2>✍️ 我的定价</h2>${pricingFormHtml(D)}</div>
     <div class="card"><h2>📊 委员会身价榜</h2><div id="priceResults">${pricingResultsHtml(D)}</div></div>
     <button data-act="toRole" style="width:100%">返回</button></div>`;
@@ -480,7 +457,7 @@ function renderRole(){
       <div class="muted" style="font-size:13px">填名字和想打的位置，不需要密码</div>
       <button class="primary" data-act="roleSignup" style="width:100%">去报名</button></div>
     <div class="card stack"><h2>💰 身价委员会</h2>
-      <div class="muted" style="font-size:13px">匿名给队长和打包球员分别定身价（分开算，太贵可解除打包），去掉最高、最低各 2 个后取平均${D.cfg.committeePin?'，需要委员会密码（主持人发给你）':'，不需要密码'}</div>
+      <div class="muted" style="font-size:13px">匿名给队长和打包球员分别定身价（分开算，太贵可解除打包），去掉最高/最低后取平均，不需要密码</div>
       <button data-act="rolePricing" style="width:100%">去定价</button></div>
     <div class="card stack"><h2>📺 观众 / 大屏</h2>
       <div class="muted" style="font-size:13px">只看不操作，适合投屏</div>
@@ -911,8 +888,7 @@ function renderSetup(){
   $('#p-setup').innerHTML=`<div style="max-width:900px;margin:0 auto">
     <div class="card"><h2>📣 邀请大家</h2>
       <div class="muted" style="font-size:13px;margin-bottom:8px">房间号：<b>${esc(S.room)}</b> · 主持人密码：<b>${esc((S.data.config||{}).hostPin)}</b></div>
-      <div class="row" style="margin-bottom:8px"><span style="font-size:13px">委员会密码</span><input data-path="config/committeePin" value="${esc((S.data.config||{}).committeePin||'')}" placeholder="留空 = 进委员会不需要密码" autocomplete="off" style="max-width:220px"></div>
-      <div class="row"><button data-act="copyLink">复制房间链接</button><button data-act="copySignup">复制「球员报名」链接</button><button data-act="copyCommittee">复制「身价委员会」链接</button><button data-act="copyTv">复制「大屏观众」链接</button><button data-act="copyPins">复制各队队长密码</button></div></div>
+      <div class="row"><button data-act="copyLink">复制房间链接</button><button data-act="copySignup">复制「球员报名」链接</button><button data-act="copyTv">复制「大屏观众」链接</button><button data-act="copyPins">复制各队队长密码</button></div></div>
     <div class="card"><h2>⚙️ 规则</h2><div class="gridform">
       ${num('rosterSize','每队总人数（含队长）')}${num('startBid','起拍价（亿）')}${num('increment','最小加价（亿）')}
       ${num('timer','每位竞价时长（秒）')}${num('extend','末段出价后重置为（秒）')}</div>
@@ -963,20 +939,12 @@ document.addEventListener('click',async e=>{
       await S.adapter.update({'config/hostPin':pin,'config/rosterSize':DEFAULTS.rosterSize,'config/startBid':DEFAULTS.startBid,
         'config/increment':DEFAULTS.increment,'config/timer':DEFAULTS.timer,'config/extend':DEFAULTS.extend,
         'config/baseBudget':DEFAULTS.baseBudget,'config/stepBudget':DEFAULTS.stepBudget,
-        'config/signupOpen':true,'config/avgPublished':false,'config/pricingPublic':false,'config/committeePin':''});
+        'config/signupOpen':true,'config/avgPublished':false});
       tryRole('host',null,pin);refresh();
       setTab('setup');
       break}
     case 'roleSignup':S.view='signup';S.drawn=null;refresh();break;
     case 'rolePricing':S.view='pricing';S.drawn=null;refresh();break;
-    case 'enterCommittee':{
-      const pin=($('#comPin')||{}).value||'';
-      if(String(pin)===String(((S.data||{}).config||{}).committeePin||'')){
-        try{sessionStorage.setItem(COMMITTEE_KEY+S.room,'1')}catch(e){}
-        S.drawn=null;refresh();
-      }else toast('密码不对','bad');
-      break}
-    case 'pubPricing':await S.adapter.set('config/pricingPublic',!derive(S.data).cfg.pricingPublic);break;
     case 'submitPricing':{
       const D=derive(S.data);
       const v={};let cnt=0;
@@ -1096,7 +1064,6 @@ document.addEventListener('click',async e=>{
       if(confirm('确定重置？所有成交记录会被清空。')){await S.adapter.update({sales:null,auction:null});toast('已重置','good')}break;
     case 'copyLink':copy(baseUrl()+'?room='+encodeURIComponent(S.room));break;
     case 'copyTv':copy(baseUrl()+'?room='+encodeURIComponent(S.room)+'&role=tv');break;
-    case 'copyCommittee':copy(baseUrl()+'?room='+encodeURIComponent(S.room)+'&role=committee');break;
     case 'copyPins':{
       const D=derive(S.data);
       copy('房间 '+S.room+'  链接 '+baseUrl()+'?room='+encodeURIComponent(S.room)+'\n'+
